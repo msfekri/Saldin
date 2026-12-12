@@ -89,6 +89,8 @@ main.ws{flex:1;min-height:0;display:flex;gap:8px;padding:8px;overflow:hidden}
 .pbar{width:100%;height:12px;background:var(--panel);border:1px solid var(--bd);border-radius:99px;overflow:hidden}
 .pfill{height:100%;background:var(--pri);transition:width .2s}
 .off-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px;border:1px solid var(--bd);border-radius:8px;margin-bottom:6px;background:var(--panel)}
+.gd-tree{background:var(--panel);border:1px dashed var(--bd);border-radius:8px;padding:8px 12px;font-size:.78rem;line-height:1.8}
+.gd-res{background:#ecfdf5;border:1px solid #6ee7b7;color:#065f46;border-radius:8px;padding:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .hide{display:none!important}
 .mob-only{display:none}
 @media(max-width:900px){
@@ -161,6 +163,7 @@ main.ws{flex:1;min-height:0;display:flex;gap:8px;padding:8px;overflow:hidden}
     <div class="row" style="justify-content:space-between;margin-bottom:10px">
       <span style="color:var(--mut);font-size:.82rem">با کشیدن (Drag) یا دکمه‌های ▲▼ ترتیب جلسات را تغییر دهید.</span>
       <div class="row">
+        <button onclick="openGdocMod('course')">📄 ارسال کل کورس به گوگل داک</button>
         <button onclick="downloadCourseOff()">📥 دانلود آفلاین کل کورس</button>
         <button class="pri" onclick="openSesMod()">➕ افزودن جلسه جدید</button>
       </div>
@@ -184,6 +187,7 @@ main.ws{flex:1;min-height:0;display:flex;gap:8px;padding:8px;overflow:hidden}
     <button class="mob-only" onclick="$('abarExtra').classList.toggle('open')">⚙️</button>
     <div id="abarExtra" class="abar-extra">
       <button id="wsOffBtn" onclick="toggleCurSesOff()">📥 آفلاین</button>
+      <button onclick="openGdocMod('session',curSid)">📄 گوگل داک</button>
       <label class="lbl">🎵 صوت<input type="file" id="wsAudIn" accept="audio/*"></label>
       <button onclick="openSesMod(true)">📋 JSON</button>
       <button onclick="clearHL()">✖ لغو هایلایت</button>
@@ -193,7 +197,7 @@ main.ws{flex:1;min-height:0;display:flex;gap:8px;padding:8px;overflow:hidden}
   <div class="mtabs">
     <button class="act" onclick="mTab(0,this)">متن یک‌تکه</button>
     <button onclick="mTab(1,this)">جزوه تقریرشده</button>
-    <button class="mtabs-btn" onclick="mTab(2,this)">خلاصه</button>
+    <button onclick="mTab(2,this)">خلاصه</button>
   </div>
   <main class="ws">
     <section class="pane ma" id="p0" onclick="if(this.classList.contains('col'))toggleCol(0,event)">
@@ -278,6 +282,39 @@ main.ws{flex:1;min-height:0;display:flex;gap:8px;padding:8px;overflow:hidden}
   </div>
 </div></div>
 
+<div class="mbg" id="gdocMod"><div class="mod">
+  <div class="row" style="justify-content:space-between">
+    <strong id="gdModTtl">📄 ارسال به گوگل داک</strong>
+    <button class="ico" onclick="closeM('gdocMod')">✖</button>
+  </div>
+  <div id="gdCfgErr" class="auth-err hide">هنوز <code>GDOC_WEBAPP_URL</code> و <code>GDOC_SECRET</code> در فایل <code>config.js</code> قرار داده نشده است.</div>
+  <div id="gdBody">
+    <div class="gd-tree" id="gdTreeInfo"></div>
+    <div class="row" style="margin-top:8px">
+      <button id="gdTabEx" class="pri" onclick="setGdMode('existing')">📂 انتخاب از داک‌های موجود</button>
+      <button id="gdTabNw" onclick="setGdMode('new')">➕ ساخت داک جدید در درایو</button>
+    </div>
+    <div id="gdExBox" style="display:flex;flex-direction:column;gap:6px;margin-top:8px">
+      <div class="row">
+        <input type="text" id="gdSearch" placeholder="جستجو در نام داک‌ها..." oninput="filterGdList()" style="flex:1">
+        <button onclick="loadGdDocs()">🔄 دریافت لیست</button>
+      </div>
+      <select id="gdDocSel" size="6" style="height:145px"></select>
+    </div>
+    <div id="gdNewBox" class="hide" style="margin-top:8px">
+      <input type="text" id="gdNewTitle" placeholder="نام فایل جدید Google Doc (مثلاً: درس خارج اصول)">
+    </div>
+    <label style="display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-size:.82rem">
+      <input type="checkbox" id="gdIncTs"> درج زمان (تایم‌استمپ) در متن خام
+    </label>
+    <div id="gdResult" class="gd-res hide" style="margin-top:8px"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:10px">
+      <button onclick="closeM('gdocMod')">بستن</button>
+      <button class="pri" id="gdSendBtn" onclick="sendToGdoc()">🚀 ارسال به گوگل داک</button>
+    </div>
+  </div>
+</div></div>
+
 <div class="busy-ov" id="busyOv"><div class="busy-card" id="busyMsg">در حال انجام...</div></div>
 
 <script>
@@ -286,6 +323,7 @@ const PREFS_KEY="jozveh_device_prefs_v1";
 let sb=null,offDB=null,offMap=new Map(),memAud={},isOfflineMode=false;
 let state={courses:[],prefs:{font:"Vazirmatn,Tahoma,sans-serif",size:15,theme:"light",speed:1,offlineLimitGB:10}};
 let curCid=null,curSid=null,pendingAud=null,dirFiles={jsons:[],audios:[]};
+let gdMode="existing",gdTargetType="session",gdTargetSid=null,gdDocsCache=[];
 let userScrollUntil=0,lastScrolledEl=null,wasPaused=false,dragIdx=null;
 const speeds=[1,1.25,1.5,2,0.75];
 let curSpeed=1;
@@ -698,7 +736,7 @@ function renderSessions(c){
     const offBtn=off
       ?`<button class="ico ok" onclick="removeSesOff('${s.id}');event.stopPropagation()" title="حذف از حافظه آفلاین">✅ آفلاین (${fmtBytes(off.total_bytes)}) ✖</button>`
       :`<button class="ico" onclick="saveSesOff('${c.id}','${s.id}');event.stopPropagation()" title="دانلود آفلاین روی دستگاه">📥 آفلاین</button>`;
-    d.innerHTML=`<div><strong>${idx+1}. ${esc(s.title)}</strong><br><small style="color:var(--mut)">${s.seg_count||0} بخش متنی | ${esc(s.aud_name||"صوت آپلودنشده")}</small></div><div class="row">${offBtn}<button class="ico" onclick="moveSes(${idx},-1)">▲</button><button class="ico" onclick="moveSes(${idx},1)">▼</button><button class="ico" onclick="renameSes('${s.id}')">✏️</button><button class="pri playb">▶ مطالعه</button><button class="dan delb">حذف</button></div>`;
+    d.innerHTML=`<div><strong>${idx+1}. ${esc(s.title)}</strong><br><small style="color:var(--mut)">${s.seg_count||0} بخش متنی | ${esc(s.aud_name||"صوت آپلودنشده")}</small></div><div class="row"><button class="ico" onclick="openGdocMod('session','${s.id}');event.stopPropagation()" title="ارسال به گوگل داک">📄</button>${offBtn}<button class="ico" onclick="moveSes(${idx},-1)">▲</button><button class="ico" onclick="moveSes(${idx},1)">▼</button><button class="ico" onclick="renameSes('${s.id}')">✏️</button><button class="pri playb">▶ مطالعه</button><button class="dan delb">حذف</button></div>`;
     d.querySelector(".playb").onclick=()=>openWork(s.id);
     d.querySelector(".delb").onclick=async()=>{
       if(!confirm("این جلسه و فایل صوتی‌اش از سرور حذف شود؟"))return;
@@ -879,6 +917,114 @@ async function clearAllOff(){
   updateWsOffBtn();
 }
 
+// ---------- Google Docs Integration ----------
+async function gasCall(payload){
+  if(typeof GDOC_WEBAPP_URL==="undefined"||!GDOC_WEBAPP_URL.startsWith("http")||typeof GDOC_SECRET==="undefined"||!GDOC_SECRET){
+    throw new Error("تنظیمات GDOC_WEBAPP_URL و GDOC_SECRET در config.js کامل نیست.");
+  }
+  const res=await fetch(GDOC_WEBAPP_URL,{
+    method:"POST",
+    body:JSON.stringify({...payload,secret:GDOC_SECRET}),
+    redirect:"follow"
+  });
+  const json=await res.json();
+  if(!json.ok)throw new Error(json.error||"خطای نامشخص از اسکریپت گوگل");
+  return json;
+}
+
+function setGdMode(m){
+  gdMode=m;
+  $("gdTabEx").classList.toggle("pri",m==="existing");
+  $("gdTabNw").classList.toggle("pri",m==="new");
+  $("gdExBox").classList.toggle("hide",m!=="existing");
+  $("gdNewBox").classList.toggle("hide",m!=="new");
+}
+
+function filterGdList(){
+  const q=$("gdSearch").value.trim().toLowerCase();
+  const sel=$("gdDocSel");sel.innerHTML="";
+  gdDocsCache.filter(d=>!q||d.name.toLowerCase().includes(q)).forEach(d=>{
+    const o=document.createElement("option");o.value=d.id;o.textContent=d.name;sel.appendChild(o);
+  });
+  if(sel.options.length)sel.selectedIndex=0;
+}
+
+async function loadGdDocs(){
+  const sel=$("gdDocSel");
+  sel.innerHTML="<option>در حال دریافت لیست از گوگل درایو...</option>";
+  try{
+    const r=await gasCall({action:"listDocs"});
+    gdDocsCache=r.docs||[];
+    filterGdList();
+    if(!gdDocsCache.length)sel.innerHTML="<option value=''>فایل گوگل داکی پیدا نشد — از گزینه «ساخت داک جدید» استفاده کنید</option>";
+  }catch(e){
+    sel.innerHTML="";
+    alert("خطا در دریافت لیست داک‌ها:\n"+e.message);
+  }
+}
+
+function openGdocMod(type,sid){
+  gdTargetType=type;gdTargetSid=sid||null;
+  const c=state.courses.find(x=>x.id===curCid);if(!c)return;
+  const s=type==="session"?c.sessions.find(x=>x.id===sid):null;
+  const hasCfg=(typeof GDOC_WEBAPP_URL!=="undefined"&&GDOC_WEBAPP_URL.startsWith("http")&&typeof GDOC_SECRET!=="undefined"&&GDOC_SECRET&&!GDOC_WEBAPP_URL.includes("PASTE_"));
+  $("gdCfgErr").classList.toggle("hide",hasCfg);
+  $("gdBody").classList.toggle("hide",!hasCfg);
+  $("gdResult").classList.add("hide");
+  $("gdModTtl").textContent=type==="course"?`📄 ارسال کل کورس «${c.title}» به گوگل داک`:`📄 ارسال جلسه «${s?.title||""}» به گوگل داک`;
+  const sampleTitle=s?s.title:"عنوان جلسه";
+  $("gdTreeInfo").innerHTML=`<b>ساختار تب‌هایی که به انتهای داک اضافه می‌شود:</b><br>📁 <b>${esc(sampleTitle)} — خلاصه</b> (تب والد)<br>&nbsp;&nbsp;↳ 📄 <b>${esc(sampleTitle)} — تقریر</b><br>&nbsp;&nbsp;↳ 🎙️ <b>${esc(sampleTitle)} — متن خام</b>`;
+  $("gdNewTitle").value=c.title||"جزوه جدید";
+  setGdMode("existing");
+  $("gdocMod").classList.add("open");
+  if(hasCfg)loadGdDocs();
+}
+
+async function sendToGdoc(){
+  const c=state.courses.find(x=>x.id===curCid);if(!c)return;
+  const list=gdTargetType==="course"?c.sessions:[c.sessions.find(x=>x.id===gdTargetSid)].filter(Boolean);
+  if(!list.length)return alert("جلسه‌ای برای ارسال وجود ندارد.");
+
+  const incTs=$("gdIncTs").checked;
+  let docId="",isNewDoc=false;
+  if(gdMode==="existing"){
+    docId=$("gdDocSel").value;
+    if(!docId)return alert("لطفاً یکی از فایل‌های گوگل داک را انتخاب کنید یا گزینه «ساخت داک جدید» را بزنید.");
+  }
+
+  $("gdResult").classList.add("hide");
+  setBusy(true,"در حال آماده‌سازی گوگل داک...");
+  try{
+    if(gdMode==="new"){
+      const title=$("gdNewTitle").value.trim()||c.title||"جزوه جدید";
+      const cr=await gasCall({action:"createDoc",title});
+      docId=cr.doc.id;isNewDoc=true;
+    }
+
+    let lastUrl="https://docs.google.com/document/d/"+docId+"/edit";
+    for(let i=0;i<list.length;i++){
+      const s=list[i];
+      setBusy(true,`در حال ارسال جلسه ${i+1} از ${list.length} به گوگل داک: ${s.title}`);
+      const d=await ensureSesData(s);
+      const r=await gasCall({
+        action:"appendSession",
+        docId,
+        isNewDoc:(isNewDoc&&i===0),
+        sessionTitle:s.title,
+        includeTimestamps:incTs,
+        data:d
+      });
+      if(r.result?.url)lastUrl=r.result.url;
+    }
+    $("gdResult").innerHTML=`<span>✅ ${list.length} جلسه با موفقیت به گوگل داک اضافه شد!</span><a href="${esc(lastUrl)}" target="_blank" style="background:#047857;color:#fff;padding:5px 12px;border-radius:7px;text-decoration:none;font-weight:700">🔗 باز کردن گوگل داک</a>`;
+    $("gdResult").classList.remove("hide");
+    if(gdMode==="new")loadGdDocs();
+  }catch(e){
+    alert("خطا در ارسال به گوگل داک:\n"+e.message);
+  }finally{setBusy(false)}
+}
+
+// ---------- Session CRUD & Workspace ----------
 async function openSesMod(editMode){
   pendingAud=null;$("sAudStat").textContent="";$("sAudFile").value="";$("sJsonFile").value="";
   if(editMode&&curSid){
