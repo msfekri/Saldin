@@ -1,10 +1,11 @@
-const CACHE_NAME = "jozveh-shell-v2";
-const APP_SHELL = ["./", "./index.html", "./config.js", "./manifest.json"];
+const CACHE_NAME = "jozveh-shell-v3";
+const APP_SHELL = [
+  "./", "./index.html", "./style.css", "./config.js",
+  "./manifest.json", "./core.js", "./work.js", "./ai.js"
+];
 
 self.addEventListener("install", e => {
-  e.waitUntil(
-    caches.open(CACHE_NAME).then(c => c.addAll(APP_SHELL)).then(() => self.skipWaiting())
-  );
+  e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(APP_SHELL)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", e => {
@@ -23,7 +24,7 @@ self.addEventListener("fetch", e => {
 
   if (url.origin === self.location.origin) {
     e.respondWith(
-      fetch(req).then(res => {
+      fetch(new Request(req, { cache: "no-cache" })).then(res => {
         if (res && res.ok) {
           const clone = res.clone();
           caches.open(CACHE_NAME).then(c => c.put(req, clone));
