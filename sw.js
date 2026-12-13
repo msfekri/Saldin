@@ -1,4 +1,4 @@
-const CACHE_NAME = "jozveh-shell-v1";
+const CACHE_NAME = "jozveh-shell-v2";
 const APP_SHELL = ["./", "./index.html", "./config.js", "./manifest.json"];
 
 self.addEventListener("install", e => {
@@ -8,7 +8,10 @@ self.addEventListener("install", e => {
 });
 
 self.addEventListener("activate", e => {
-  e.waitUntil(self.clients.claim());
+  e.waitUntil(
+    caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
 });
 
 self.addEventListener("fetch", e => {
@@ -16,10 +19,8 @@ self.addEventListener("fetch", e => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
 
-  // درخواست‌های دیتابیس و صوت Supabase را دست نمی‌زنیم
-  if (url.hostname.endsWith(".supabase.co")) return;
+  if (url.hostname.endsWith(".supabase.co") || url.hostname.endsWith(".supabase.in")) return;
 
-  // برای فایل‌های خود سایت: اول شبکه (برای گرفتن آخرین آپدیت)، اگر نت نبود از کش آفلاین
   if (url.origin === self.location.origin) {
     e.respondWith(
       fetch(req).then(res => {
@@ -33,7 +34,6 @@ self.addEventListener("fetch", e => {
     return;
   }
 
-  // برای فونت‌ها و کتابخانه JS خارجی: اول کش، در نبودش شبکه و ذخیره در کش
   e.respondWith(
     caches.match(req).then(cached => cached || fetch(req).then(res => {
       if (res && (res.ok || res.type === "opaque")) {
