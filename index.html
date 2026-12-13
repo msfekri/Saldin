@@ -9,6 +9,7 @@
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/tus-js-client@4/dist/tus.min.js"></script>
 <script src="./config.js"></script>
 <style>
 :root{--bg:#f1f5f9;--card:#fff;--panel:#f8fafc;--bd:#cbd5e1;--txt:#0f172a;--mut:#64748b;--pri:#0f766e;--psoft:#ccfbf1;--hl:#fef08a;--hlbd:#eab308;--sel:#dbeafe;--selbd:#3b82f6;--ply:#86efac;--qur:#047857;--fnt:Vazirmatn,Tahoma,sans-serif;--fs:15px}
@@ -86,11 +87,15 @@ main.ws{flex:1;min-height:0;display:flex;gap:8px;padding:8px;overflow:hidden}
 .busy-ov{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:80;align-items:center;justify-content:center;padding:16px}
 .busy-ov.open{display:flex}
 .busy-card{background:var(--card);padding:18px 24px;border-radius:12px;font-weight:700;text-align:center;border:1px solid var(--bd)}
-.pbar{width:100%;height:12px;background:var(--panel);border:1px solid var(--bd);border-radius:99px;overflow:hidden}
+.pbar{width:100%;height:11px;background:var(--panel);border:1px solid var(--bd);border-radius:99px;overflow:hidden}
 .pfill{height:100%;background:var(--pri);transition:width .2s}
 .off-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px;border:1px solid var(--bd);border-radius:8px;margin-bottom:6px;background:var(--panel)}
-.gd-tree{background:var(--panel);border:1px dashed var(--bd);border-radius:8px;padding:8px 12px;font-size:.78rem;line-height:1.8}
+.gd-tree,.qbox{background:var(--panel);border:1px dashed var(--bd);border-radius:8px;padding:8px 12px;font-size:.78rem;line-height:1.8}
 .gd-res{background:#ecfdf5;border:1px solid #6ee7b7;color:#065f46;border-radius:8px;padding:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.ai-log{background:var(--panel);border:1px solid var(--bd);border-radius:8px;padding:10px;max-height:175px;overflow-y:auto;font-size:.78rem;line-height:1.7}
+.up-dock{position:fixed;bottom:12px;left:12px;z-index:75;width:min(340px,calc(100vw - 24px));display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.up-card{pointer-events:auto;background:var(--card);border:1px solid var(--pri);border-radius:10px;padding:10px 12px;box-shadow:0 8px 24px rgba(0,0,0,.18);display:flex;flex-direction:column;gap:6px;font-size:.78rem}
+.toast{position:fixed;top:56px;left:50%;transform:translateX(-50%);z-index:90;background:#0f172a;color:#fff;padding:7px 14px;border-radius:99px;font-size:.8rem;box-shadow:0 6px 18px rgba(0,0,0,.2)}
 .hide{display:none!important}
 .mob-only{display:none}
 @media(max-width:900px){
@@ -122,6 +127,7 @@ main.ws{flex:1;min-height:0;display:flex;gap:8px;padding:8px;overflow:hidden}
     <small id="hdrSub" style="color:var(--mut)"></small>
   </div>
   <div class="row">
+    <button id="syncBtn" class="hide" onclick="syncServer()" title="همگام‌سازی با سرور">🔄<span class="hdr-glob"> بروزرسانی</span></button>
     <button id="offMgrBtn" class="hide" onclick="openOffMod()">📥<span class="hdr-glob"> آفلاین</span></button>
     <label id="dirLbl" class="lbl hdr-glob hide">📁 اتصال فولدر<input type="file" id="dirIn" webkitdirectory multiple></label>
     <button onclick="openFontMod()">🎨<span class="hdr-glob"> فونت و تم</span></button>
@@ -134,7 +140,7 @@ main.ws{flex:1;min-height:0;display:flex;gap:8px;padding:8px;overflow:hidden}
 <div id="authView" class="auth-wrap">
   <form class="auth-box" onsubmit="doLogin(event)">
     <strong style="font-size:1.05rem;color:var(--pri)">🔐 ورود به آرشیو خصوصی</strong>
-    <small style="color:var(--mut)">برای مشاهده و مدیریت کورس‌ها وارد حساب خود شوید.</small>
+    <small style="color:var(--mut)">پس از یک‌بار ورود، تا ۷ روز بدون نیاز به ورود مجدد لاگین می‌مانید (و با هر سر زدن تمدید می‌شود).</small>
     <div id="cfgWarn" class="auth-err hide">فایل config.js پر نشده است! لطفاً آدرس و کلید Supabase را در config.js بگذارید.</div>
     <input type="email" id="loginEmail" placeholder="ایمیل" required dir="ltr">
     <input type="password" id="loginPass" placeholder="رمز عبور" required dir="ltr">
@@ -147,6 +153,7 @@ main.ws{flex:1;min-height:0;display:flex;gap:8px;padding:8px;overflow:hidden}
   <div class="row" style="justify-content:space-between">
     <h2 style="margin:0;font-size:1.05rem">کورس‌های شما</h2>
     <div class="row">
+      <button onclick="syncServer()">🔄 بروزرسانی</button>
       <label class="lbl">📥 ایمپورت کورس<input type="file" id="impCourseIn" accept=".json"></label>
       <button class="pri" onclick="addCourse()">➕ کورس جدید</button>
     </div>
@@ -163,9 +170,10 @@ main.ws{flex:1;min-height:0;display:flex;gap:8px;padding:8px;overflow:hidden}
     <div class="row" style="justify-content:space-between;margin-bottom:10px">
       <span style="color:var(--mut);font-size:.82rem">با کشیدن (Drag) یا دکمه‌های ▲▼ ترتیب جلسات را تغییر دهید.</span>
       <div class="row">
-        <button onclick="openGdocMod('course')">📄 ارسال کل کورس به گوگل داک</button>
-        <button onclick="downloadCourseOff()">📥 دانلود آفلاین کل کورس</button>
-        <button class="pri" onclick="openSesMod()">➕ افزودن جلسه جدید</button>
+        <button onclick="openGdocMod('course')">📄 گوگل داک کورس</button>
+        <button onclick="downloadCourseOff()">📥 آفلاین کل کورس</button>
+        <button class="pri" onclick="openAiMod()">🤖 ساخت با هوش مصنوعی</button>
+        <button onclick="openSesMod()">➕ افزودن دستی</button>
       </div>
     </div>
     <div id="sesList"></div>
@@ -187,9 +195,10 @@ main.ws{flex:1;min-height:0;display:flex;gap:8px;padding:8px;overflow:hidden}
     <button class="mob-only" onclick="$('abarExtra').classList.toggle('open')">⚙️</button>
     <div id="abarExtra" class="abar-extra">
       <button id="wsOffBtn" onclick="toggleCurSesOff()">📥 آفلاین</button>
+      <button onclick="openAiMod(curSid)">🤖 هوش مصنوعی</button>
       <button onclick="openGdocMod('session',curSid)">📄 گوگل داک</button>
       <label class="lbl">🎵 صوت<input type="file" id="wsAudIn" accept="audio/*"></label>
-      <button onclick="openSesMod(true)">📋 JSON</button>
+      <button onclick="openSesMod(true)">📋 JSON دستی</button>
       <button onclick="clearHL()">✖ لغو هایلایت</button>
       <label style="font-size:.73rem;display:inline-flex;align-items:center;gap:3px"><input type="checkbox" id="ascr" checked> اسکرول خودکار</label>
     </div>
@@ -216,11 +225,11 @@ main.ws{flex:1;min-height:0;display:flex;gap:8px;padding:8px;overflow:hidden}
 </div>
 
 <div class="mbg" id="sesMod"><div class="mod">
-  <strong id="sesModTtl">افزودن جلسه به کورس</strong>
+  <strong id="sesModTtl">افزودن جلسه به کورس (روش دستی)</strong>
   <input type="text" id="sTitleIn" placeholder="عنوان جلسه">
   <div class="row">
     <label class="lbl">📂 فایل JSON<input type="file" id="sJsonFile" accept=".json"></label>
-    <label class="lbl">🎵 فایل صوتی جلسه<input type="file" id="sAudFile" accept="audio/*"></label>
+    <label class="lbl">🎵 فایل صوتی (آپلود در پس‌زمینه)<input type="file" id="sAudFile" accept="audio/*"></label>
     <small id="sAudStat" style="color:var(--mut)"></small>
   </div>
   <textarea id="sJsonIn" placeholder='کد JSON جلسه را اینجا بچسبانید...'></textarea>
@@ -292,7 +301,7 @@ main.ws{flex:1;min-height:0;display:flex;gap:8px;padding:8px;overflow:hidden}
     <div class="gd-tree" id="gdTreeInfo"></div>
     <div class="row" style="margin-top:8px">
       <button id="gdTabEx" class="pri" onclick="setGdMode('existing')">📂 انتخاب از داک‌های موجود</button>
-      <button id="gdTabNw" onclick="setGdMode('new')">➕ ساخت داک جدید در درایو</button>
+      <button id="gdTabNw" class="pri" onclick="setGdMode('new')">➕ ساخت داک جدید در درایو</button>
     </div>
     <div id="gdExBox" style="display:flex;flex-direction:column;gap:6px;margin-top:8px">
       <div class="row">
@@ -315,15 +324,74 @@ main.ws{flex:1;min-height:0;display:flex;gap:8px;padding:8px;overflow:hidden}
   </div>
 </div></div>
 
+<div class="mbg" id="aiMod"><div class="mod">
+  <div class="row" style="justify-content:space-between">
+    <strong id="aiModTtl">🤖 تبدیل خودکار صوت با Gemini رایگان</strong>
+    <button class="ico" onclick="if(!aiRunning)closeM('aiMod')">✖</button>
+  </div>
+  <div class="qbox" id="aiQuotaBox"></div>
+  <input type="text" id="aiTitleIn" placeholder="عنوان جلسه (مثلاً: جلسه ۱ - مقدمه)">
+  <div class="row" style="background:var(--panel);padding:8px;border-radius:8px;border:1px solid var(--bd);justify-content:space-between">
+    <label class="lbl">🎵 انتخاب فایل صوتی جدید (زیر ۵۰ مگ)<input type="file" id="aiAudFile" accept="audio/*"></label>
+    <small id="aiAudStat" style="color:var(--mut)">صوتی انتخاب نشده</small>
+  </div>
+  <div class="row">
+    <div style="flex:1;min-width:165px">
+      <small style="color:var(--mut)">مدل رایگان جمنای:</small>
+      <select id="aiModelSel" onchange="onAiModelChange()">
+        <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (پیشنهادی، سقف ~۲۰/روز)</option>
+        <option value="gemini-3.8-flash">Gemini 3.8 Flash (سریع، سقف ~۲۰/روز)</option>
+        <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (پرظرفیت ~۵۰۰/روز)</option>
+        <option value="gemini-2.5-flash">Gemini 2.5 Flash (نسخه پایدار، ~۲۰/روز)</option>
+      </select>
+    </div>
+    <div style="width:82px">
+      <small style="color:var(--mut)">سقف/روز:</small>
+      <input type="number" id="aiCapIn" value="20" min="1" max="5000" onchange="saveAiCap()">
+    </div>
+    <div style="width:82px">
+      <small style="color:var(--mut)">پارت(دقیقه):</small>
+      <input type="number" id="aiChunkMin" value="8" min="4" max="15" oninput="renderAiQuota()">
+    </div>
+    <div style="width:82px">
+      <small style="color:var(--mut)">مکث(ثانیه):</small>
+      <input type="number" id="aiDelaySec" value="13" min="0" max="60">
+    </div>
+    <div style="width:92px">
+      <small style="color:var(--mut)">شروع از:</small>
+      <input type="text" id="aiStartIn" value="00:00" dir="ltr">
+    </div>
+  </div>
+  <label style="display:inline-flex;align-items:center;gap:6px;font-size:.82rem">
+    <input type="checkbox" id="aiAppendChk" checked> اگر جلسه از قبل متن داشت، پارت‌های جدید به ادامه‌اش اضافه شوند
+  </label>
+  <div id="aiLog" class="ai-log hide"></div>
+  <div class="row" style="justify-content:flex-end">
+    <button id="aiStopBtn" class="dan hide" onclick="aiAbort=true">⏹ توقف پس از این پارت</button>
+    <button id="aiCloseBtn" onclick="closeM('aiMod')">بستن</button>
+    <button id="aiStartBtn" class="pri" onclick="runAiPipeline()">🚀 شروع پردازش خودکار</button>
+  </div>
+</div></div>
+
+<div id="upDock" class="up-dock"></div>
+<div id="toast" class="toast hide"></div>
 <div class="busy-ov" id="busyOv"><div class="busy-card" id="busyMsg">در حال انجام...</div></div>
 
 <script>
 const $=id=>document.getElementById(id);
 const PREFS_KEY="jozveh_device_prefs_v1";
+const LAST_ACTIVE_KEY="jozveh_last_active_v1";
+const AI_USAGE_KEY="jozveh_ai_usage_v1";
+const AI_CAPS_KEY="jozveh_ai_caps_v1";
+const SESSION_TTL_MS=7*24*60*60*1000;
+const DEFAULT_CAPS={"gemini-4-hydrogen":20,"gemini-3.8-flash":20,"gemini-3.5-flash-lite":500,"gemini-2.5-flash":20};
+
 let sb=null,offDB=null,offMap=new Map(),memAud={},isOfflineMode=false;
 let state={courses:[],prefs:{font:"Vazirmatn,Tahoma,sans-serif",size:15,theme:"light",speed:1,offlineLimitGB:10}};
 let curCid=null,curSid=null,pendingAud=null,dirFiles={jsons:[],audios:[]};
 let gdMode="existing",gdTargetType="session",gdTargetSid=null,gdDocsCache=[];
+let aiTargetSid=null,aiPendingFile=null,aiRunning=false,aiAbort=false;
+let bgUploads=new Map();
 let userScrollUntil=0,lastScrolledEl=null,wasPaused=false,dragIdx=null;
 const speeds=[1,1.25,1.5,2,0.75];
 let curSpeed=1;
@@ -339,6 +407,16 @@ const fmtBytes=b=>{
   if(b<1073741824)return (b/1048576).toFixed(1)+" مگابایت";
   return (b/1073741824).toFixed(2)+" گیگابایت";
 };
+
+function showToast(msg){
+  const t=$("toast");t.textContent=msg;t.classList.remove("hide");
+  clearTimeout(t._tm);t._tm=setTimeout(()=>t.classList.add("hide"),3200);
+}
+function touchSessionActivity(){
+  const now=Date.now();
+  try{localStorage.setItem(LAST_ACTIVE_KEY,String(now))}catch(e){}
+  offPut("meta","lastActive",now).catch(()=>{});
+}
 
 function openOffDB(){
   return new Promise(res=>{
@@ -364,17 +442,9 @@ async function refreshOffMap(){
   offMap=new Map();
   list.forEach(x=>offMap.set(x.id,x));
 }
-function getUsedOffBytes(){
-  let sum=0;offMap.forEach(x=>sum+=(x.total_bytes||0));return sum;
-}
-function setOfflineBanner(on){
-  isOfflineMode=!!on;
-  $("offBan").classList.toggle("hide",!on);
-}
-function setBusy(on,msg){
-  $("busyMsg").textContent=msg||"در حال ارتباط با سرور...";
-  $("busyOv").classList.toggle("open",!!on);
-}
+function getUsedOffBytes(){let sum=0;offMap.forEach(x=>sum+=(x.total_bytes||0));return sum}
+function setOfflineBanner(on){isOfflineMode=!!on;$("offBan").classList.toggle("hide",!on)}
+function setBusy(on,msg){$("busyMsg").textContent=msg||"در حال ارتباط با سرور...";$("busyOv").classList.toggle("open",!!on)}
 
 function fmtRich(t){
   return String(t||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
@@ -405,9 +475,7 @@ function loadPrefs(){
   $("spdBtn").textContent=curSpeed+"x";
   syncPrefUI();applyPrefs(true);
 }
-function savePrefs(){
-  try{localStorage.setItem(PREFS_KEY,JSON.stringify(state.prefs))}catch(e){}
-}
+function savePrefs(){try{localStorage.setItem(PREFS_KEY,JSON.stringify(state.prefs))}catch(e){}}
 function syncPrefUI(){
   const p=state.prefs;
   const opts=[...$("fntSel").options].map(o=>o.value);
@@ -437,6 +505,7 @@ function showView(v){
   $("courseView").classList.toggle("hide",v!=="course");
   $("workView").classList.toggle("hide",v!=="work");
   $("backBtn").classList.toggle("hide",v==="home"||v==="auth");
+  $("syncBtn").classList.toggle("hide",!authed);
   $("offMgrBtn").classList.toggle("hide",!authed);
   $("dirLbl").classList.toggle("hide",!authed);
   $("backupBtn").classList.toggle("hide",!authed);
@@ -455,18 +524,32 @@ async function init(){
   loadPrefs();
   await openOffDB();
   await refreshOffMap();
-  window.addEventListener("online",()=>setOfflineBanner(false));
+  window.addEventListener("online",()=>{
+    setOfflineBanner(false);
+    bgUploads.forEach(u=>{if(!u.userPaused&&u.status==="waiting"&&u.tus)u.tus.start()});
+  });
   window.addEventListener("offline",()=>setOfflineBanner(true));
 
   if(typeof SUPABASE_URL==="undefined"||!SUPABASE_URL.startsWith("http")||SUPABASE_KEY.includes("PASTE_")){
     $("cfgWarn").classList.remove("hide");
     showView("auth");return;
   }
-  sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
-  setBusy(true,"در حال بارگذاری...");
+  sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
+  setBusy(true,"در حال بررسی ورود...");
+
   const wasAuthed=await offGet("meta","authed");
+  const lastActive=Number(localStorage.getItem(LAST_ACTIVE_KEY)||0)||(await offGet("meta","lastActive"))||0;
+  if(wasAuthed&&lastActive&&(Date.now()-lastActive>SESSION_TTL_MS)){
+    await offPut("meta","authed",false);
+    try{await sb.auth.signOut()}catch(e){}
+    $("loginErr").textContent="نشست شما پس از ۷ روز عدم فعالیت منقضی شد؛ لطفاً دوباره وارد شوید.";
+    $("loginErr").classList.remove("hide");
+    setBusy(false);showView("auth");return;
+  }
+
   try{
     if(!navigator.onLine&&wasAuthed){
+      touchSessionActivity();
       await loadOfflineCatalog();
       setOfflineBanner(true);
       renderHome();return;
@@ -474,18 +557,21 @@ async function init(){
     const {data:{session}}=await sb.auth.getSession();
     if(session){
       await offPut("meta","authed",true);
+      touchSessionActivity();
       await loadAll();
       setOfflineBanner(false);
       renderHome();
-    }else if(wasAuthed&&!navigator.onLine){
+    }else if(wasAuthed){
+      touchSessionActivity();
       await loadOfflineCatalog();
-      setOfflineBanner(true);
+      setOfflineBanner(!navigator.onLine);
       renderHome();
     }else{
       showView("auth");
     }
   }catch(e){
     if(wasAuthed){
+      touchSessionActivity();
       await loadOfflineCatalog();
       setOfflineBanner(true);
       renderHome();
@@ -505,6 +591,7 @@ async function doLogin(e){
     });
     if(error)throw new Error("ایمیل یا رمز اشتباه است: "+error.message);
     await offPut("meta","authed",true);
+    touchSessionActivity();
     await loadAll();
     setOfflineBanner(false);
     renderHome();
@@ -519,10 +606,35 @@ async function doLogin(e){
 async function doLogout(){
   if(sb&&navigator.onLine){try{await sb.auth.signOut()}catch(e){}}
   await offPut("meta","authed",false);
+  try{localStorage.removeItem(LAST_ACTIVE_KEY)}catch(e){}
   state.courses=[];curCid=null;curSid=null;
   aud.pause();aud.removeAttribute("src");aud.load();
   setOfflineBanner(false);
   showView("auth");
+}
+
+async function syncServer(){
+  if(!navigator.onLine){alert("برای همگام‌سازی باید اینترنت وصل باشد.");return}
+  setBusy(true,"در حال بروزرسانی از سرور...");
+  try{
+    touchSessionActivity();
+    if("serviceWorker" in navigator){
+      navigator.serviceWorker.getRegistration().then(r=>r&&r.update()).catch(()=>{});
+    }
+    const {data:{session}}=await sb.auth.getSession();
+    if(!session){
+      const r=await sb.auth.refreshSession();
+      if(r.error)throw new Error("نشست منقضی شده؛ لطفاً خارج و دوباره وارد شوید.");
+    }
+    await loadAll();
+    setOfflineBanner(false);
+    if(!$("courseView").classList.contains("hide")&&curCid)openCourse(curCid);
+    else if(!$("workView").classList.contains("hide")&&curSid)openWork(curSid);
+    else renderHome();
+    showToast("✅ با سرور بروزرسانی شد");
+  }catch(e){
+    alert("خطا در بروزرسانی:\n"+e.message);
+  }finally{setBusy(false)}
 }
 
 async function loadAll(){
@@ -549,16 +661,130 @@ async function loadOfflineCatalog(){
   state.courses=[...map.values()];
 }
 
-async function uploadAudioFile(cid,sid,file,oldPath){
-  if(file.size>50*1024*1024)throw new Error("حجم فایل صوتی بیشتر از ۵۰ مگابایت است (سقف هر فایل در پلن رایگان Supabase).");
-  const ext=(file.name.split(".").pop()||"mp3").toLowerCase().replace(/[^a-z0-9]/g,"")||"mp3";
-  const path=`${cid}/${sid}.${ext}`;
-  const {error}=await sb.storage.from("audios").upload(path,file,{upsert:true,contentType:file.type||"audio/mpeg"});
-  if(error)throw error;
-  if(oldPath&&oldPath!==path){await sb.storage.from("audios").remove([oldPath])}
-  return path;
+// ---------- Resumable Background Upload Manager (TUS) ----------
+function normAudioMime(file){
+  const m=(file.type||"").toLowerCase(),n=file.name.toLowerCase();
+  if(m==="audio/x-m4a"||m==="audio/m4a"||n.endsWith(".m4a"))return "audio/mp4";
+  if(m==="audio/mp3"||n.endsWith(".mp3"))return "audio/mpeg";
+  if(m&&m.startsWith("audio/"))return m;
+  if(n.endsWith(".wav"))return "audio/wav";
+  if(n.endsWith(".ogg"))return "audio/ogg";
+  return "audio/mpeg";
 }
 
+function renderUpDock(){
+  const dock=$("upDock");dock.innerHTML="";
+  bgUploads.forEach(u=>{
+    const card=document.createElement("div");card.className="up-card";
+    const pct=u.total?Math.round((u.uploaded/u.total)*100):0;
+    let btns="";
+    if(u.status==="done"||u.status==="error"){
+      btns=`<button class="ico" onclick="dismissBgUp('${u.id}')">✖ بستن</button>`;
+    }else if(u.userPaused){
+      btns=`<button class="ico pri" onclick="resumeBgUp('${u.id}')">▶ ادامه</button><button class="ico dan" onclick="cancelBgUp('${u.id}')">✖ لغو</button>`;
+    }else{
+      btns=`<button class="ico" onclick="pauseBgUp('${u.id}')">⏸ مکث</button><button class="ico dan" onclick="cancelBgUp('${u.id}')">✖ لغو</button>`;
+    }
+    card.innerHTML=`<div class="row" style="justify-content:space-between"><strong>🎵 ${esc(u.sesTitle)}</strong><span>${pct}%</span></div><div class="pbar"><div class="pfill" style="width:${pct}%"></div></div><div class="row" style="justify-content:space-between"><small style="color:var(--mut)">${esc(u.msg)} (${fmtBytes(u.uploaded)} / ${fmtBytes(u.total)})</small><div class="row">${btns}</div></div>`;
+    dock.appendChild(card);
+  });
+}
+
+function pauseBgUp(id){
+  const u=bgUploads.get(id);if(!u||!u.tus)return;
+  u.userPaused=true;u.status="paused";u.msg="متوقف شده";
+  u.tus.abort();renderUpDock();
+}
+function resumeBgUp(id){
+  const u=bgUploads.get(id);if(!u||!u.tus)return;
+  u.userPaused=false;u.status="uploading";u.msg="در حال ادامه آپلود...";
+  u.tus.start();renderUpDock();
+}
+function cancelBgUp(id){
+  const u=bgUploads.get(id);if(!u)return;
+  u.cancelled=true;
+  if(u.tus){try{u.tus.abort(true)}catch(e){}}
+  bgUploads.delete(id);renderUpDock();
+  if(u.reject)u.reject(new Error("آپلود توسط شما لغو شد."));
+}
+function dismissBgUp(id){bgUploads.delete(id);renderUpDock()}
+
+function startBgAudioUpload(cid,sid,sesTitle,file,oldPath,onDone){
+  if(file.size>50*1024*1024){
+    const err=new Error("حجم فایل صوتی بیشتر از ۵۰ مگابایت است (سقف هر فایل در پلن رایگان Supabase).");
+    alert(err.message);
+    return Promise.reject(err);
+  }
+  const ext=(file.name.split(".").pop()||"mp3").toLowerCase().replace(/[^a-z0-9]/g,"")||"mp3";
+  const path=`${cid}/${sid}.${ext}`;
+  const contentType=normAudioMime(file);
+  const upId=uid();
+
+  return new Promise(async (resolve,reject)=>{
+    try{
+      const {data:{session}}=await sb.auth.getSession();
+      if(!session)throw new Error("لطفاً دوباره وارد حساب شوید.");
+
+      const rec={
+        id:upId,sesTitle:sesTitle||file.name,uploaded:0,total:file.size,
+        status:"uploading",msg:"در حال ارسال...",userPaused:false,cancelled:false,tus:null,reject
+      };
+      bgUploads.set(upId,rec);renderUpDock();
+
+      const finishSuccess=async()=>{
+        if(oldPath&&oldPath!==path){await sb.storage.from("audios").remove([oldPath]).catch(()=>{})}
+        const {error:dbErr}=await sb.from("sessions").update({aud_name:file.name,aud_path:path}).eq("id",sid);
+        if(dbErr)throw dbErr;
+        const c=state.courses.find(x=>x.id===cid);
+        const s=c?.sessions.find(x=>x.id===sid);
+        if(s){s.aud_name=file.name;s.aud_path=path}
+        rec.status="done";rec.uploaded=file.size;rec.msg="تکمیل شد ✅";renderUpDock();
+        setTimeout(()=>{if(bgUploads.get(upId)?.status==="done")dismissBgUp(upId)},6000);
+        if(onDone)await onDone(path,file.name);
+        resolve(path);
+      };
+
+      if(typeof tus!=="undefined"&&tus.Upload){
+        const endpoint=SUPABASE_URL.replace(/\/+$/,"")+"/storage/v1/upload/resumable";
+        const upload=new tus.Upload(file,{
+          endpoint,
+          retryDelays:[0,2000,4000,8000,15000,30000,60000],
+          headers:{authorization:`Bearer ${session.access_token}`,apikey:SUPABASE_KEY,"x-upsert":"true"},
+          uploadDataDuringCreation:true,
+          removeFingerprintOnSuccess:true,
+          chunkSize:6*1024*1024,
+          metadata:{bucketName:"audios",objectName:path,contentType,cacheControl:"3600"},
+          onProgress:(up,tot)=>{rec.uploaded=up;rec.total=tot;rec.msg="در حال آپلود";renderUpDock()},
+          onShouldRetry:(err,retryAttempt)=>{
+            if(rec.userPaused||rec.cancelled)return false;
+            rec.status="waiting";rec.msg=`قطعی شبکه — تلاش مجدد (${retryAttempt+1})...`;renderUpDock();
+            return true;
+          },
+          onError:err=>{
+            if(rec.userPaused||rec.cancelled)return;
+            rec.status="error";rec.msg="خطا: "+(err.message||"ناموفق");renderUpDock();
+            reject(err);
+          },
+          onSuccess:async()=>{
+            try{await finishSuccess()}catch(e){rec.status="error";rec.msg=e.message;renderUpDock();reject(e)}
+          }
+        });
+        rec.tus=upload;
+        upload.start();
+      }else{
+        const {error}=await sb.storage.from("audios").upload(path,file,{upsert:true,contentType});
+        if(error)throw error;
+        await finishSuccess();
+      }
+    }catch(e){
+      const r=bgUploads.get(upId);
+      if(r){r.status="error";r.msg=e.message;renderUpDock()}
+      reject(e);
+    }
+  });
+}
+
+// ---------- Courses & Sessions CRUD ----------
 async function addCourse(){
   const t=prompt("نام کورس جدید را وارد کنید:");
   if(!t||!t.trim())return;
@@ -688,6 +914,7 @@ function renderHome(){
 }
 
 function openCourse(cid){
+  touchSessionActivity();
   curCid=cid;const c=state.courses.find(x=>x.id===cid);if(!c)return renderHome();
   showView("course");$("hdrTitle").textContent="📖 "+c.title;$("hdrSub").textContent=c.sessions.length+" جلسه";
   cTab(0);renderSessions(c);
@@ -736,7 +963,7 @@ function renderSessions(c){
     const offBtn=off
       ?`<button class="ico ok" onclick="removeSesOff('${s.id}');event.stopPropagation()" title="حذف از حافظه آفلاین">✅ آفلاین (${fmtBytes(off.total_bytes)}) ✖</button>`
       :`<button class="ico" onclick="saveSesOff('${c.id}','${s.id}');event.stopPropagation()" title="دانلود آفلاین روی دستگاه">📥 آفلاین</button>`;
-    d.innerHTML=`<div><strong>${idx+1}. ${esc(s.title)}</strong><br><small style="color:var(--mut)">${s.seg_count||0} بخش متنی | ${esc(s.aud_name||"صوت آپلودنشده")}</small></div><div class="row"><button class="ico" onclick="openGdocMod('session','${s.id}');event.stopPropagation()" title="ارسال به گوگل داک">📄</button>${offBtn}<button class="ico" onclick="moveSes(${idx},-1)">▲</button><button class="ico" onclick="moveSes(${idx},1)">▼</button><button class="ico" onclick="renameSes('${s.id}')">✏️</button><button class="pri playb">▶ مطالعه</button><button class="dan delb">حذف</button></div>`;
+    d.innerHTML=`<div><strong>${idx+1}. ${esc(s.title)}</strong><br><small style="color:var(--mut)">${s.seg_count||0} بخش متنی | ${esc(s.aud_name||"صوت آپلودنشده")}</small></div><div class="row"><button class="ico" onclick="openAiMod('${s.id}');event.stopPropagation()" title="تبدیل/ادامه صوت با هوش مصنوعی">🤖</button><button class="ico" onclick="openGdocMod('session','${s.id}');event.stopPropagation()" title="ارسال به گوگل داک">📄</button>${offBtn}<button class="ico" onclick="moveSes(${idx},-1)">▲</button><button class="ico" onclick="moveSes(${idx},1)">▼</button><button class="ico" onclick="renameSes('${s.id}')">✏️</button><button class="pri playb">▶ مطالعه</button><button class="dan delb">حذف</button></div>`;
     d.querySelector(".playb").onclick=()=>openWork(s.id);
     d.querySelector(".delb").onclick=async()=>{
       if(!confirm("این جلسه و فایل صوتی‌اش از سرور حذف شود؟"))return;
@@ -790,14 +1017,10 @@ async function saveSesOff(cid,sid,silent){
       const resp=await fetch(ud.signedUrl);
       if(!resp.ok)throw new Error("خطا در دریافت فایل صوتی");
       const cl=Number(resp.headers.get("content-length")||0);
-      if(cl&&(baseUsed+textBytes+cl>limBytes)){
-        throw new Error(`حجم این صوت (${fmtBytes(cl)}) باعث عبور از سقف مجاز ${limGB} گیگابایت می‌شود.`);
-      }
+      if(cl&&(baseUsed+textBytes+cl>limBytes))throw new Error(`حجم این صوت (${fmtBytes(cl)}) باعث عبور از سقف مجاز ${limGB} گیگابایت می‌شود.`);
       const blob=await resp.blob();
       audBytes=blob.size;
-      if(baseUsed+textBytes+audBytes>limBytes){
-        throw new Error(`حجم فایل (${fmtBytes(audBytes)}) از سقف مجاز ${limGB} گیگابایت بیشتر است.`);
-      }
+      if(baseUsed+textBytes+audBytes>limBytes)throw new Error(`حجم فایل (${fmtBytes(audBytes)}) از سقف مجاز ${limGB} گیگابایت بیشتر است.`);
       await offPut("audios",sid,{type:blob.type||"audio/mpeg",blob});
     }
 
@@ -809,21 +1032,16 @@ async function saveSesOff(cid,sid,silent){
     await offPut("sessions",null,rec);
     await refreshOffMap();
     if(memAud[sid]){URL.revokeObjectURL(memAud[sid]);delete memAud[sid]}
-    if(!silent){
-      if(!$("courseView").classList.contains("hide"))renderSessions(c);
-      updateWsOffBtn();
-    }
+    if(!silent){if(!$("courseView").classList.contains("hide"))renderSessions(c);updateWsOffBtn()}
     return true;
   }catch(e){
-    if(!silent)alert("خطا در ذخیره آفلاین:\n"+e.message);
-    else throw e;
+    if(!silent)alert("خطا در ذخیره آفلاین:\n"+e.message);else throw e;
     return false;
   }finally{if(!silent)setBusy(false)}
 }
 
 async function removeSesOff(sid,silent){
-  await offDel("sessions",sid);
-  await offDel("audios",sid);
+  await offDel("sessions",sid);await offDel("audios",sid);
   if(memAud[sid]){URL.revokeObjectURL(memAud[sid]);delete memAud[sid]}
   if(!silent){
     await refreshOffMap();
@@ -841,17 +1059,9 @@ async function downloadCourseOff(){
   setBusy(true,`آماده‌سازی دانلود ${todo.length} جلسه...`);
   let done=0;
   try{
-    for(const s of todo){
-      done++;
-      setBusy(true,`در حال دانلود آفلاین جلسه ${done} از ${todo.length}: ${s.title}`);
-      await saveSesOff(c.id,s.id,true);
-    }
-    renderSessions(c);
-    alert(`${done} جلسه با موفقیت روی دستگاه ذخیره شد.`);
-  }catch(e){
-    renderSessions(c);
-    alert(`دانلود در جلسه ${done} متوقف شد:\n`+e.message);
-  }finally{setBusy(false)}
+    for(const s of todo){done++;setBusy(true,`در حال دانلود آفلاین جلسه ${done} از ${todo.length}: ${s.title}`);await saveSesOff(c.id,s.id,true)}
+    renderSessions(c);alert(`${done} جلسه با موفقیت روی دستگاه ذخیره شد.`);
+  }catch(e){renderSessions(c);alert(`دانلود در جلسه ${done} متوقف شد:\n`+e.message)}finally{setBusy(false)}
 }
 
 function updateWsOffBtn(){
@@ -869,8 +1079,7 @@ function toggleCurSesOff(){
 async function openOffMod(){
   await refreshOffMap();
   $("offLimIn").value=(state.prefs.offlineLimitGB ?? 10);
-  await renderOffMod();
-  $("offMod").classList.add("open");
+  await renderOffMod();$("offMod").classList.add("open");
 }
 
 async function renderOffMod(){
@@ -878,19 +1087,11 @@ async function renderOffMod(){
   const limGB=Number(state.prefs.offlineLimitGB ?? 10);
   const limBytes=limGB>0?limGB*1024*1024*1024:0;
   const pct=limBytes?Math.min(100,Math.round((used/limBytes)*100)):0;
-  $("offStatTxt").textContent=limGB>0
-    ?`مصرف‌شده: ${fmtBytes(used)} از ${limGB} گیگابایت (${pct}٪)`
-    :`مصرف‌شده: ${fmtBytes(used)} (سقف: نامحدود)`;
+  $("offStatTxt").textContent=limGB>0?`مصرف‌شده: ${fmtBytes(used)} از ${limGB} گیگابایت (${pct}٪)`:`مصرف‌شده: ${fmtBytes(used)} (سقف: نامحدود)`;
   $("offBar").style.width=pct+"%";
-
   if(navigator.storage?.estimate){
-    try{
-      const est=await navigator.storage.estimate();
-      const free=Math.max(0,(est.quota||0)-(est.usage||0));
-      $("offDevFree").textContent=`ظرفیت آزاد قابل استفاده مرورگر روی دستگاه: حدود ${fmtBytes(free)}`;
-    }catch(e){}
+    try{const est=await navigator.storage.estimate();$("offDevFree").textContent=`ظرفیت آزاد قابل استفاده مرورگر روی دستگاه: حدود ${fmtBytes(Math.max(0,(est.quota||0)-(est.usage||0)))}`}catch(e){}
   }
-
   const list=$("offList");list.innerHTML="";
   if(!offMap.size){list.innerHTML='<div style="color:var(--mut);padding:12px;text-align:center">هیچ جلسه آفلاینی روی دستگاه ذخیره نشده است.</div>';return}
   offMap.forEach(r=>{
@@ -903,8 +1104,8 @@ async function renderOffMod(){
 }
 
 function updateOffLimit(){
-  const v=Math.max(0,Number($("offLimIn").value)||0);
-  state.prefs.offlineLimitGB=v;savePrefs();renderOffMod();
+  state.prefs.offlineLimitGB=Math.max(0,Number($("offLimIn").value)||0);
+  savePrefs();renderOffMod();
 }
 
 async function clearAllOff(){
@@ -917,16 +1118,278 @@ async function clearAllOff(){
   updateWsOffBtn();
 }
 
+// ---------- Gemini AI Quota & Pipeline ----------
+function getPacificDayKey(){
+  return new Intl.DateTimeFormat("en-CA",{timeZone:"America/Los_Angeles",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+}
+function getPacificResetInfo(){
+  const parts=new Intl.DateTimeFormat("en-US",{timeZone:"America/Los_Angeles",hour12:false,hour:"2-digit",minute:"2-digit",second:"2-digit"}).formatToParts(new Date());
+  const g=t=>Number(parts.find(p=>p.type===t)?.value||0)%60;
+  const h=Number(parts.find(p=>p.type==="hour")?.value||0)%24;
+  const secLeft=Math.max(60,86400-(h*3600+g("minute")*60+g("second")));
+  const rh=Math.floor(secLeft/3600),rm=Math.floor((secLeft%3600)/60);
+  const resetDt=new Date(Date.now()+secLeft*1000);
+  const tehranTime=resetDt.toLocaleTimeString("fa-IR",{timeZone:"Asia/Tehran",hour:"2-digit",minute:"2-digit"});
+  return {countdown:`${rh} ساعت و ${rm} دقیقه دیگر`,tehranTime};
+}
+function getAiCaps(){
+  try{return{...DEFAULT_CAPS,...JSON.parse(localStorage.getItem(AI_CAPS_KEY)||"{}")}}catch(e){return{...DEFAULT_CAPS}}
+}
+function saveAiCap(){
+  const m=$("aiModelSel").value,caps=getAiCaps();
+  caps[m]=Math.max(1,Number($("aiCapIn").value)||20);
+  try{localStorage.setItem(AI_CAPS_KEY,JSON.stringify(caps))}catch(e){}
+  renderAiQuota();
+}
+function onAiModelChange(){
+  const m=$("aiModelSel").value,caps=getAiCaps();
+  $("aiCapIn").value=caps[m]||20;
+  renderAiQuota();
+}
+async function getUsedToday(model){
+  const dk=getPacificDayKey();
+  let localCount=0;
+  try{
+    const obj=JSON.parse(localStorage.getItem(AI_USAGE_KEY)||"{}");
+    if(obj.day===dk)localCount=Number(obj.counts?.[model]||0);
+  }catch(e){}
+  if(sb&&navigator.onLine){
+    try{
+      const {data}=await sb.from("ai_usage").select("used_count").eq("day_key",dk).eq("model",model).maybeSingle();
+      if(data&&typeof data.used_count==="number")return Math.max(localCount,data.used_count);
+    }catch(e){}
+  }
+  return localCount;
+}
+async function incUsedToday(model){
+  const dk=getPacificDayKey();
+  let obj={day:dk,counts:{}};
+  try{
+    const prev=JSON.parse(localStorage.getItem(AI_USAGE_KEY)||"{}");
+    if(prev.day===dk)obj=prev;
+  }catch(e){}
+  obj.counts[model]=(Number(obj.counts[model]||0))+1;
+  try{localStorage.setItem(AI_USAGE_KEY,JSON.stringify(obj))}catch(e){}
+  if(sb&&navigator.onLine){
+    try{await sb.from("ai_usage").upsert({day_key:dk,model,used_count:obj.counts[model]})}catch(e){}
+  }
+  renderAiQuota();
+}
+async function renderAiQuota(){
+  const m=$("aiModelSel").value;
+  const cap=Math.max(1,Number($("aiCapIn").value)||getAiCaps()[m]||20);
+  const used=await getUsedToday(m);
+  const rem=Math.max(0,cap-used);
+  const chunkMin=Number($("aiChunkMin").value)||8;
+  const rst=getPacificResetInfo();
+  $("aiQuotaBox").innerHTML=`<b>📊 وضعیت سهمیه امروز (${esc(m)}):</b><br>مصرف‌شده امروز: <b>${used}</b> از <b>${cap}</b> درخواست | باقیمانده: <b style="color:var(--pri)">${rem} درخواست</b> (حدود <b>${rem*chunkMin} دقیقه</b> صوت)<br><small style="color:var(--mut)">⏱ زمان ریست سهمیه گوگل: ${rst.countdown} (ساعت ${rst.tehranTime} به وقت ایران)</small>`;
+}
+
+function aiLogAdd(msg){
+  const b=$("aiLog");b.classList.remove("hide");
+  const d=document.createElement("div");d.textContent=msg;b.appendChild(d);b.scrollTop=b.scrollHeight;
+}
+
+$("aiAudFile").onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  aiPendingFile=f;$("aiAudStat").textContent="انتخاب شد: "+f.name+" ("+fmtBytes(f.size)+")";
+  if(!$("aiTitleIn").value.trim())$("aiTitleIn").value=f.name.replace(/\.[^.]+$/,"");
+};
+
+async function openAiMod(sid){
+  if(aiRunning)return;
+  aiTargetSid=sid||null;aiPendingFile=null;$("aiAudFile").value="";
+  $("aiLog").innerHTML="";$("aiLog").classList.add("hide");
+  const c=state.courses.find(x=>x.id===curCid);if(!c)return;
+  const s=sid?c.sessions.find(x=>x.id===sid):null;
+  $("aiModTtl").textContent=s?`🤖 پردازش صوت برای «${s.title}»`:"🤖 ساخت جلسه جدید از روی صوت";
+  $("aiTitleIn").value=s?s.title:"";
+  $("aiAudStat").textContent=s&&s.aud_name?`صوت فعلی: ${s.aud_name}`:"لطفاً فایل صوتی انتخاب کنید";
+  $("aiStartIn").value="00:00";
+  if(s){
+    try{const d=await ensureSesData(s);const ls=(d.segments||[])[d.segments.length-1];if(ls?.end)$("aiStartIn").value=ls.end}catch(e){}
+  }
+  onAiModelChange();
+  $("aiMod").classList.add("open");
+}
+
+function getAudioDuration(srcUrl){
+  return new Promise(res=>{
+    const a=new Audio();a.preload="metadata";
+    const t=setTimeout(()=>res(0),6000);
+    a.onloadedmetadata=()=>{clearTimeout(t);res(Number.isFinite(a.duration)?a.duration:0)};
+    a.onerror=()=>{clearTimeout(t);res(0)};
+    a.src=srcUrl;
+  });
+}
+
+function appendPartSafe(base,part){
+  const out={segments:[...(base.segments||[])],notes:[...(base.notes||[])],summary:[...(base.summary||[])]};
+  let sNum=out.segments.length,nNum=out.notes.length,sumNum=out.summary.length;
+  const segMap=new Map(),noteMap=new Map();
+  (part.segments||[]).forEach(sg=>{sNum++;const nid="seg_"+String(sNum).padStart(2,"0");if(sg.id)segMap.set(sg.id,nid);out.segments.push({...sg,id:nid})});
+  (part.notes||[]).forEach(nt=>{nNum++;const nid="note_"+String(nNum).padStart(2,"0");if(nt.id)noteMap.set(nt.id,nid);out.notes.push({...nt,id:nid,seg_ids:(nt.seg_ids||[]).map(x=>segMap.get(x)||x)})});
+  (part.summary||[]).forEach(sm=>{sumNum++;const nid="sum_"+String(sumNum).padStart(2,"0");const item={...sm,id:nid,note_ids:(sm.note_ids||[]).map(x=>noteMap.get(x)||x)};if(sm.seg_ids)item.seg_ids=sm.seg_ids.map(x=>segMap.get(x)||x);out.summary.push(item)});
+  return out;
+}
+
+function buildAiPartPrompt(partIndex,startStr,endStr,totalStr,lastSegId,lastNoteId,lastSumId){
+  return `تو یک متخصص پیاده‌سازی دقیق صوت‌های علمی-دینی، ویراستار حرفه‌ای متون فارسی و عربی، تقریرنویس درس‌های تفسیری/فلسفی/دانشگاهی و تولیدکننده داده‌های ساختاریافته JSON برای یک سامانه مطالعه تعاملی هستی.
+
+مدت‌زمان کل این فایل صوتی: ${totalStr||"نامشخص"}.
+اکنون **فقط پارت ${partIndex}** را دقیقاً از زمان **${startStr}** تا حدود زمان **${endStr}** (روی پایان یک جمله کامل، بدون حذف حتی یک کلمه از این بازه) تولید کن.
+ادامه شماره‌گذاری شناسه‌ها دقیقاً بعد از آخرین شناسه‌های قبلی باشد (${lastSegId}, ${lastNoteId}, ${lastSumId}).
+
+قوانین دقیق پیاده‌سازی (segments):
+۱. کل گفتارِ این بازه زمانی (شامل مقدمه، صلوات، دعا، سلام، گفت‌وگوهای استاد و شاگردان، تکیه‌کلام‌ها و پرانتزها) را بدون کوچک‌ترین حذفی حفظ کن.
+۲. اصلاحات املایی و ضبط صحیح اصطلاحات علمی/عربی را انجام بده؛ در تغییر فضای بحث "para": true بگذار.
+۳. جملات ناقص را با کمترین تغییر تکمیل کن؛ افزوده‌ها (به‌جز حروف ربط رایج مثل: که، را، به، از، او، و، در) داخل کروشه [ ] و بخش‌های تکمیلی/اصلاحی با **...** بولد شوند.
+۴. افعال در جملات به انتهای جمله منتقل شوند و تغییرات ساختاری ناشی از این جابه‌جایی با **...** بولد شوند.
+۵. بلافاصله بعد از نقل یا اشاره به آیه قرآن، ارجاع دقیق با فرمت (سوره شریفه [نام سوره]، [شماره سوره]:[شماره آیه]) درج شود. متن آیات با اعراب کامل داخل ﴿ ﴾ باشد. سایر نقل‌قول‌ها داخل « » باشد و از " هرگز در متن فارسی استفاده نشود.
+۶. با "heading" (اصلی) و "subheading" (فرعی) متن را تیتربندی کن و بلوک‌های ۲ تا ۳ جمله‌ای با تایم‌استمپ دقیق "MM:SS" بساز.
+
+قوانین جزوه تقریرشده چندلایه (notes):
+- محتوای علمی همین بازه زمانی را با level 1, 2, 3 و "tag" و "title" و "text" (بولد، ﴿...﴾، \\n) و آرایه دقیق "seg_ids" بساز.
+
+قوانین خلاصه یک‌سوم چندلایه (summary):
+- خلاصه‌ای منظم به حجم حدود یک‌سوم جزوه همین پارت با "level" (1 یا 2)، "tag"، "title"، "text" و آرایه دقیق "note_ids" بساز.
+
+خروجی فقط و فقط یک شیء JSON معتبر مطابق الگوی زیر باشد:
+{
+  "_part": { "start": "${startStr}", "end": "MM:SS", "has_more": true },
+  "segments": [{ "id": "seg_01", "heading": "...", "subheading": "...", "para": true, "start": "00:00", "end": "00:25", "sentences": [{ "t": "00:00", "text": "..." }] }],
+  "notes": [{ "id": "note_01", "level": 1, "tag": "فصل اول", "title": "...", "text": "...", "seg_ids": ["seg_01"] }],
+  "summary": [{ "id": "sum_01", "level": 1, "tag": "محور اول", "title": "...", "text": "...", "note_ids": ["note_01"] }]
+}
+تاکید: در _part.end زمان پایان آخرین جمله همین پارت را با فرمت MM:SS بنویس و _part.has_more را فقط اگر صوت در این پارت واقعاً تمام شده false بگذار، در غیر این صورت true.`;
+}
+
+async function runAiPipeline(){
+  if(aiRunning)return;
+  const c=state.courses.find(x=>x.id===curCid);if(!c)return;
+  let ses=aiTargetSid?c.sessions.find(x=>x.id===aiTargetSid):null;
+  if(!ses&&!aiPendingFile)return alert("لطفاً یک فایل صوتی انتخاب کنید.");
+  if(ses&&!ses.aud_path&&!aiPendingFile)return alert("این جلسه فایل صوتی ندارد؛ لطفاً فایل صوتی را انتخاب کنید.");
+
+  aiRunning=true;aiAbort=false;$("aiLog").innerHTML="";
+  $("aiStartBtn").disabled=true;$("aiCloseBtn").disabled=true;$("aiStopBtn").classList.remove("hide");
+
+  try{
+    touchSessionActivity();
+    const {data:{session:authSes}}=await sb.auth.getSession();
+    if(!authSes)throw new Error("لطفاً دوباره وارد حساب خود شوید.");
+
+    const title=$("aiTitleIn").value.trim()||(ses?ses.title:"جلسه جدید");
+    const model=$("aiModelSel").value;
+    const chunkMin=Math.max(4,Math.min(15,Number($("aiChunkMin").value)||8));
+    const delaySec=Math.max(0,Math.min(60,Number($("aiDelaySec").value)||13));
+    const doAppend=$("aiAppendChk").checked;
+    let curStartSec=toSec($("aiStartIn").value.trim()||"00:00");
+
+    let durSec=0;
+    if(aiPendingFile){
+      const tmpUrl=URL.createObjectURL(aiPendingFile);
+      durSec=await getAudioDuration(tmpUrl);URL.revokeObjectURL(tmpUrl);
+      if(!ses){
+        aiLogAdd("⏳ در حال ایجاد جلسه و آپلود فایل صوتی (نوار پیشرفت پایین صفحه)...");
+        const sid=uid();
+        const row={id:sid,course_id:c.id,title,sort_order:c.sessions.length,aud_name:"",aud_path:"",seg_count:0,data:{segments:[],notes:[],summary:[]}};
+        const {error}=await sb.from("sessions").insert(row);
+        if(error)throw error;
+        ses=row;c.sessions.push(ses);aiTargetSid=sid;
+        await startBgAudioUpload(c.id,sid,title,aiPendingFile,"");
+      }else{
+        aiLogAdd("⏳ در حال آپلود فایل صوتی جدید (نوار پیشرفت پایین صفحه)...");
+        await startBgAudioUpload(c.id,ses.id,title,aiPendingFile,ses.aud_path);
+      }
+      aiPendingFile=null;
+    }else{
+      const {data:u}=await sb.storage.from("audios").createSignedUrl(ses.aud_path,3600);
+      if(u?.signedUrl)durSec=await getAudioDuration(u.signedUrl);
+    }
+
+    let baseData=doAppend?await ensureSesData(ses):{segments:[],notes:[],summary:[]};
+    if(!doAppend){
+      await sb.from("sessions").update({title,seg_count:0,data:baseData}).eq("id",ses.id);
+      ses.data=baseData;ses.seg_count=0;ses.title=title;
+    }
+
+    aiLogAdd("☁️ در حال ارسال فایل صوتی به سرورهای جمنای گوگل...");
+    const {data:upRes,error:upErr}=await sb.functions.invoke("gemini-worker",{
+      body:{action:"uploadFromStorage",audPath:ses.aud_path,displayName:ses.aud_name||ses.title}
+    });
+    if(upErr)throw new Error("خطای اتصال به Edge Function: "+upErr.message);
+    if(!upRes?.ok)throw new Error(upRes?.error||"خطا در آپلود به جمنای");
+
+    const totalStr=durSec?fmt(durSec):"نامشخص";
+    aiLogAdd(`✅ صوت آماده شد (مدت کل: ${totalStr}). شروع پردازش پارت‌ها...`);
+
+    let partIdx=1;
+    while(!aiAbort){
+      const startStr=fmt(curStartSec);
+      const targetEndSec=durSec?Math.min(durSec,curStartSec+chunkMin*60):(curStartSec+chunkMin*60);
+      const endStr=fmt(targetEndSec);
+      const lastSegId=baseData.segments.length?baseData.segments[baseData.segments.length-1].id:"هیچ (از seg_01 شروع کن)";
+      const lastNoteId=baseData.notes.length?baseData.notes[baseData.notes.length-1].id:"هیچ (از note_01 شروع کن)";
+      const lastSumId=baseData.summary.length?baseData.summary[baseData.summary.length-1].id:"هیچ (از sum_01 شروع کن)";
+
+      aiLogAdd(`🤖 در حال پردازش پارت ${partIdx} (${startStr} تا ~${endStr}) با ${model}...`);
+      const prompt=buildAiPartPrompt(partIdx,startStr,endStr,totalStr,lastSegId,lastNoteId,lastSumId);
+
+      const {data:pRes,error:pErr}=await sb.functions.invoke("gemini-worker",{
+        body:{action:"processPart",model,fileUri:upRes.fileUri,mimeType:upRes.mimeType,prompt}
+      });
+      await incUsedToday(model);
+      if(pErr)throw new Error("خطا در اجرای Edge Function: "+pErr.message);
+      if(!pRes?.ok)throw new Error(pRes?.error||"خطای نامشخص از جمنای");
+
+      const partJson=pRes.data||{};
+      const meta=partJson._part||{};
+      baseData=appendPartSafe(baseData,partJson);
+
+      const {error:svErr}=await sb.from("sessions").update({title,seg_count:baseData.segments.length,data:baseData}).eq("id",ses.id);
+      if(svErr)throw svErr;
+      ses.data=baseData;ses.seg_count=baseData.segments.length;ses.title=title;
+      if(offMap.has(ses.id))await saveSesOff(c.id,ses.id,true);
+
+      const lastS=(partJson.segments||[])[(partJson.segments||[]).length-1];
+      const partEndStr=meta.end||lastS?.end||endStr;
+      const nextSec=toSec(partEndStr);
+
+      aiLogAdd(`💾 پارت ${partIdx} ذخیره شد (+${(partJson.segments||[]).length} بخش متنی، تا ${partEndStr}).`);
+
+      if(meta.has_more===false||(durSec&&nextSec>=durSec-6)){
+        aiLogAdd("🎉 تمام صوت با موفقیت پیاده‌سازی و ذخیره شد!");break;
+      }
+      if(nextSec<=curStartSec+5){
+        aiLogAdd("⚠️ زمان پارت جلو نرفت؛ متوقف شد. می‌توانید از بخش «شروع از» ادامه دهید.");break;
+      }
+
+      curStartSec=nextSec;partIdx++;
+      if(delaySec>0&&!aiAbort){
+        aiLogAdd(`⏱ مکث ${delaySec} ثانیه برای رعایت سهمیه رایگان...`);
+        await new Promise(r=>setTimeout(r,delaySec*1000));
+      }
+    }
+
+    if(aiAbort)aiLogAdd("⏹ پردازش با دستور شما متوقف شد (پارت‌های تکمیل‌شده ذخیره شده‌اند).");
+    if(!$("courseView").classList.contains("hide"))renderSessions(c);
+    else if(!$("workView").classList.contains("hide")&&curSid===ses.id)renderWork(ses.data);
+  }catch(err){
+    aiLogAdd("❌ توقف به دلیل خطا: "+(err.message||String(err)));
+    alert("خطا:\n"+(err.message||String(err)));
+  }finally{
+    aiRunning=false;aiAbort=false;
+    $("aiStartBtn").disabled=false;$("aiCloseBtn").disabled=false;$("aiStopBtn").classList.add("hide");
+  }
+}
+
 // ---------- Google Docs Integration ----------
 async function gasCall(payload){
   if(typeof GDOC_WEBAPP_URL==="undefined"||!GDOC_WEBAPP_URL.startsWith("http")||typeof GDOC_SECRET==="undefined"||!GDOC_SECRET){
     throw new Error("تنظیمات GDOC_WEBAPP_URL و GDOC_SECRET در config.js کامل نیست.");
   }
-  const res=await fetch(GDOC_WEBAPP_URL,{
-    method:"POST",
-    body:JSON.stringify({...payload,secret:GDOC_SECRET}),
-    redirect:"follow"
-  });
+  const res=await fetch(GDOC_WEBAPP_URL,{method:"POST",body:JSON.stringify({...payload,secret:GDOC_SECRET}),redirect:"follow"});
   const json=await res.json();
   if(!json.ok)throw new Error(json.error||"خطای نامشخص از اسکریپت گوگل");
   return json;
@@ -950,17 +1413,11 @@ function filterGdList(){
 }
 
 async function loadGdDocs(){
-  const sel=$("gdDocSel");
-  sel.innerHTML="<option>در حال دریافت لیست از گوگل درایو...</option>";
+  const sel=$("gdDocSel");sel.innerHTML="<option>در حال دریافت لیست از گوگل درایو...</option>";
   try{
-    const r=await gasCall({action:"listDocs"});
-    gdDocsCache=r.docs||[];
-    filterGdList();
+    const r=await gasCall({action:"listDocs"});gdDocsCache=r.docs||[];filterGdList();
     if(!gdDocsCache.length)sel.innerHTML="<option value=''>فایل گوگل داکی پیدا نشد — از گزینه «ساخت داک جدید» استفاده کنید</option>";
-  }catch(e){
-    sel.innerHTML="";
-    alert("خطا در دریافت لیست داک‌ها:\n"+e.message);
-  }
+  }catch(e){sel.innerHTML="";alert("خطا در دریافت لیست داک‌ها:\n"+e.message)}
 }
 
 function openGdocMod(type,sid){
@@ -975,8 +1432,7 @@ function openGdocMod(type,sid){
   const sampleTitle=s?s.title:"عنوان جلسه";
   $("gdTreeInfo").innerHTML=`<b>ساختار تب‌هایی که به انتهای داک اضافه می‌شود:</b><br>📁 <b>${esc(sampleTitle)} — خلاصه</b> (تب والد)<br>&nbsp;&nbsp;↳ 📄 <b>${esc(sampleTitle)} — تقریر</b><br>&nbsp;&nbsp;↳ 🎙️ <b>${esc(sampleTitle)} — متن خام</b>`;
   $("gdNewTitle").value=c.title||"جزوه جدید";
-  setGdMode("existing");
-  $("gdocMod").classList.add("open");
+  setGdMode("existing");$("gdocMod").classList.add("open");
   if(hasCfg)loadGdDocs();
 }
 
@@ -984,47 +1440,33 @@ async function sendToGdoc(){
   const c=state.courses.find(x=>x.id===curCid);if(!c)return;
   const list=gdTargetType==="course"?c.sessions:[c.sessions.find(x=>x.id===gdTargetSid)].filter(Boolean);
   if(!list.length)return alert("جلسه‌ای برای ارسال وجود ندارد.");
-
   const incTs=$("gdIncTs").checked;
   let docId="",isNewDoc=false;
   if(gdMode==="existing"){
     docId=$("gdDocSel").value;
     if(!docId)return alert("لطفاً یکی از فایل‌های گوگل داک را انتخاب کنید یا گزینه «ساخت داک جدید» را بزنید.");
   }
-
-  $("gdResult").classList.add("hide");
-  setBusy(true,"در حال آماده‌سازی گوگل داک...");
+  $("gdResult").classList.add("hide");setBusy(true,"در حال آماده‌سازی گوگل داک...");
   try{
     if(gdMode==="new"){
-      const title=$("gdNewTitle").value.trim()||c.title||"جزوه جدید";
-      const cr=await gasCall({action:"createDoc",title});
+      const cr=await gasCall({action:"createDoc",title:$("gdNewTitle").value.trim()||c.title||"جزوه جدید"});
       docId=cr.doc.id;isNewDoc=true;
     }
-
     let lastUrl="https://docs.google.com/document/d/"+docId+"/edit";
     for(let i=0;i<list.length;i++){
       const s=list[i];
       setBusy(true,`در حال ارسال جلسه ${i+1} از ${list.length} به گوگل داک: ${s.title}`);
       const d=await ensureSesData(s);
-      const r=await gasCall({
-        action:"appendSession",
-        docId,
-        isNewDoc:(isNewDoc&&i===0),
-        sessionTitle:s.title,
-        includeTimestamps:incTs,
-        data:d
-      });
+      const r=await gasCall({action:"appendSession",docId,isNewDoc:(isNewDoc&&i===0),sessionTitle:s.title,includeTimestamps:incTs,data:d});
       if(r.result?.url)lastUrl=r.result.url;
     }
     $("gdResult").innerHTML=`<span>✅ ${list.length} جلسه با موفقیت به گوگل داک اضافه شد!</span><a href="${esc(lastUrl)}" target="_blank" style="background:#047857;color:#fff;padding:5px 12px;border-radius:7px;text-decoration:none;font-weight:700">🔗 باز کردن گوگل داک</a>`;
     $("gdResult").classList.remove("hide");
     if(gdMode==="new")loadGdDocs();
-  }catch(e){
-    alert("خطا در ارسال به گوگل داک:\n"+e.message);
-  }finally{setBusy(false)}
+  }catch(e){alert("خطا در ارسال به گوگل داک:\n"+e.message)}finally{setBusy(false)}
 }
 
-// ---------- Session CRUD & Workspace ----------
+// ---------- Manual Session Modal & Workspace ----------
 async function openSesMod(editMode){
   pendingAud=null;$("sAudStat").textContent="";$("sAudFile").value="";$("sJsonFile").value="";
   if(editMode&&curSid){
@@ -1032,13 +1474,12 @@ async function openSesMod(editMode){
     setBusy(true,"در حال دریافت متن جلسه...");
     try{
       const d=await ensureSesData(s);
-      $("sesModTtl").textContent="ویرایش / افزودن پارت JSON به جلسه";
+      $("sesModTtl").textContent="ویرایش / افزودن پارت JSON به جلسه (دستی)";
       $("sTitleIn").value=s.title;$("sJsonIn").value=JSON.stringify(d,null,2);
-      $("appendBtn").classList.remove("hide");
-      $("sesMod").classList.add("open");
+      $("appendBtn").classList.remove("hide");$("sesMod").classList.add("open");
     }catch(e){alert("خطا: "+e.message)}finally{setBusy(false)}
   }else{
-    curSid=null;$("sesModTtl").textContent="افزودن جلسه جدید";
+    curSid=null;$("sesModTtl").textContent="افزودن جلسه جدید (روش دستی)";
     $("sTitleIn").value="";$("sJsonIn").value="";$("appendBtn").classList.add("hide");
     $("sesMod").classList.add("open");
   }
@@ -1056,15 +1497,14 @@ async function saveSes(append){
   const title=$("sTitleIn").value.trim()||parsed.title||"جلسه بدون عنوان";
   const inWs=!$("workView").classList.contains("hide");
   let ses=curSid?c.sessions.find(x=>x.id===curSid):null;
+  const audFileToUpload=pendingAud;pendingAud=null;
 
-  setBusy(true,pendingAud?"در حال آپلود صوت و ذخیره در سرور...":"در حال ذخیره جلسه...");
+  setBusy(true,"در حال ذخیره متن جلسه...");
   try{
     if(!ses){
       const sid=uid();
-      let aud_path="",aud_name="";
-      if(pendingAud){aud_path=await uploadAudioFile(c.id,sid,pendingAud,"");aud_name=pendingAud.name}
       const d={segments:parsed.segments||[],notes:parsed.notes||[],summary:parsed.summary||[]};
-      const row={id:sid,course_id:c.id,title,sort_order:c.sessions.length,aud_name,aud_path,seg_count:d.segments.length,data:d};
+      const row={id:sid,course_id:c.id,title,sort_order:c.sessions.length,aud_name:"",aud_path:"",seg_count:d.segments.length,data:d};
       const {error}=await sb.from("sessions").insert(row);
       if(error)throw error;
       ses=row;c.sessions.push(ses);curSid=sid;
@@ -1075,29 +1515,37 @@ async function saveSes(append){
         notes:merge(oldData.notes,parsed.notes),
         summary:merge(oldData.summary,parsed.summary)
       }:{segments:parsed.segments||[],notes:parsed.notes||[],summary:parsed.summary||[]};
-
-      let aud_path=ses.aud_path,aud_name=ses.aud_name;
-      if(pendingAud){aud_path=await uploadAudioFile(c.id,ses.id,pendingAud,ses.aud_path);aud_name=pendingAud.name}
-      const {error}=await sb.from("sessions").update({title,aud_name,aud_path,seg_count:d.segments.length,data:d}).eq("id",ses.id);
+      const {error}=await sb.from("sessions").update({title,seg_count:d.segments.length,data:d}).eq("id",ses.id);
       if(error)throw error;
-      ses.title=title;ses.aud_name=aud_name;ses.aud_path=aud_path;ses.seg_count=d.segments.length;ses.data=d;
+      ses.title=title;ses.seg_count=d.segments.length;ses.data=d;
       if(offMap.has(ses.id))await saveSesOff(c.id,ses.id,true);
     }
-    closeM("sesMod");
+    closeM("sesMod");setBusy(false);
+
     if(inWs){
-      $("hdrTitle").textContent=ses.title;$("hdrSub").textContent=ses.aud_name||"صوت آپلودنشده";
-      if(pendingAud&&ses.aud_path){
-        const {data}=await sb.storage.from("audios").createSignedUrl(ses.aud_path,7200);
-        if(data?.signedUrl){aud.src=data.signedUrl;aud.dataset.sid=ses.id}
-      }
-      renderWork(ses.data);updateWsOffBtn();
+      $("hdrTitle").textContent=ses.title;renderWork(ses.data);updateWsOffBtn();
     }else renderSessions(c);
-  }catch(e){alert("خطا در ذخیره:\n"+e.message)}finally{setBusy(false)}
+
+    if(audFileToUpload){
+      showToast("🎵 آپلود صوت در پس‌زمینه شروع شد...");
+      startBgAudioUpload(c.id,ses.id,ses.title,audFileToUpload,ses.aud_path,async(path,name)=>{
+        showToast(`✅ صوت «${ses.title}» آپلود شد`);
+        if(!$("courseView").classList.contains("hide")&&curCid===c.id)renderSessions(c);
+        if(!$("workView").classList.contains("hide")&&curSid===ses.id){
+          $("hdrSub").textContent=name;
+          const {data}=await sb.storage.from("audios").createSignedUrl(path,7200);
+          if(data?.signedUrl){aud.src=data.signedUrl;aud.dataset.sid=ses.id;aud.playbackRate=curSpeed}
+        }
+        if(offMap.has(ses.id))await saveSesOff(c.id,ses.id,true);
+      }).catch(()=>{});
+    }
+  }catch(e){setBusy(false);alert("خطا در ذخیره:\n"+e.message)}
 }
 
 const getSes=()=>{const c=state.courses.find(x=>x.id===curCid);return c?c.sessions.find(x=>x.id===curSid):null};
 
 async function openWork(sid){
+  touchSessionActivity();
   const same=(curSid===sid&&aud.dataset.sid===sid&&aud.src);
   curSid=sid;const s=getSes();if(!s)return;
   userScrollUntil=0;lastScrolledEl=null;wasPaused=false;
@@ -1129,19 +1577,24 @@ async function openWork(sid){
   }catch(e){alert("خطا در باز کردن جلسه:\n"+e.message)}finally{setBusy(false)}
 }
 
-$("wsAudIn").onchange=async e=>{
+$("wsAudIn").onchange=e=>{
   const f=e.target.files[0];if(!f)return;
-  const s=getSes();if(!s)return;
-  setBusy(true,"در حال آپلود فایل صوتی...");
-  try{
-    const path=await uploadAudioFile(curCid,s.id,f,s.aud_path);
-    const {error}=await sb.from("sessions").update({aud_name:f.name,aud_path:path}).eq("id",s.id);
-    if(error)throw error;
-    s.aud_name=f.name;s.aud_path=path;$("hdrSub").textContent=f.name;
-    const {data}=await sb.storage.from("audios").createSignedUrl(path,7200);
-    if(data?.signedUrl){aud.src=data.signedUrl;aud.dataset.sid=s.id;aud.playbackRate=curSpeed}
-    if(offMap.has(s.id))await saveSesOff(curCid,s.id,true);
-  }catch(err){alert("خطا در آپلود صوت:\n"+err.message)}finally{setBusy(false);e.target.value=""}
+  const s=getSes();if(!s){e.target.value="";return}
+  const cid=curCid,sid=s.id,oldPath=s.aud_path,sesTitle=s.title;
+  e.target.value="";
+  showToast("🎵 آپلود صوت در پس‌زمینه شروع شد (می‌توانید بقیه سایت را مرور کنید)");
+  startBgAudioUpload(cid,sid,sesTitle,f,oldPath,async(path,name)=>{
+    showToast(`✅ صوت «${sesTitle}» آپلود شد`);
+    if(!$("workView").classList.contains("hide")&&curSid===sid){
+      $("hdrSub").textContent=name;
+      const {data}=await sb.storage.from("audios").createSignedUrl(path,7200);
+      if(data?.signedUrl){aud.src=data.signedUrl;aud.dataset.sid=sid;aud.playbackRate=curSpeed}
+    }
+    if(!$("courseView").classList.contains("hide")&&curCid===cid){
+      const c=state.courses.find(x=>x.id===cid);if(c)renderSessions(c);
+    }
+    if(offMap.has(sid))await saveSesOff(cid,sid,true);
+  }).catch(err=>alert("خطا در آپلود صوت:\n"+(err.message||err)));
 };
 
 function playAt(sec,el){
@@ -1268,13 +1721,12 @@ async function importDirJsons(){
       const p=JSON.parse(await jf.text()),base=jf.name.replace(/\.json$/i,"");
       const sid=uid();
       const ma=dirFiles.audios.find(a=>a.name.replace(/\.[^.]+$/,"")===base)||(dirFiles.audios.length===1?dirFiles.audios[0]:null);
-      let aud_path="",aud_name="";
-      if(ma){aud_path=await uploadAudioFile(cid,sid,ma,"");aud_name=ma.name}
       const d={segments:p.segments||[],notes:p.notes||[],summary:p.summary||[]};
-      const row={id:sid,course_id:cid,title:p.title||base,sort_order:c.sessions.length,aud_name,aud_path,seg_count:d.segments.length,data:d};
+      const row={id:sid,course_id:cid,title:p.title||base,sort_order:c.sessions.length,aud_name:"",aud_path:"",seg_count:d.segments.length,data:d};
       const {error}=await sb.from("sessions").insert(row);
       if(error)throw error;
       c.sessions.push(row);
+      if(ma)await startBgAudioUpload(cid,sid,row.title,ma,"");
     }
     closeM("dirMod");openCourse(cid);
   }catch(e){alert("خطا در ورود فولدر:\n"+e.message)}finally{setBusy(false)}
