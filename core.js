@@ -27,16 +27,44 @@ function touchSessionActivity(){
 
 function openOffDB(){
   return new Promise(res=>{
-    const r=indexedDB.open("JozvehOfflineDB",1);
-    r.onupgradeneeded=e=>{const d=e.target.result;if(!d.objectStoreNames.contains("sessions"))d.createObjectStore("sessions",{keyPath:"id"});if(!d.objectStoreNames.contains("audios"))d.createObjectStore("audios");if(!d.objectStoreNames.contains("meta"))d.createObjectStore("meta")};
-    r.onsuccess=()=>{offDB=r.result;res()};r.onerror=()=>res();
+    try{
+      const r=indexedDB.open("JozvehOfflineDB",1);
+      r.onupgradeneeded=e=>{const d=e.target.result;if(!d.objectStoreNames.contains("sessions"))d.createObjectStore("sessions",{keyPath:"id"});if(!d.objectStoreNames.contains("audios"))d.createObjectStore("audios");if(!d.objectStoreNames.contains("meta"))d.createObjectStore("meta")};
+      r.onsuccess=()=>{
+        offDB=r.result;
+        offDB.onclose=()=>{offDB=null};
+        offDB.onversionchange=()=>{try{offDB.close()}catch(e){}offDB=null};
+        res(offDB);
+      };
+      r.onerror=()=>res(null);
+    }catch(e){res(null)}
   });
 }
-const offGet=(st,k)=>new Promise(r=>{if(!offDB)return r(null);const q=offDB.transaction(st).objectStore(st).get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)});
-const offGetAll=st=>new Promise(r=>{if(!offDB)return r([]);const q=offDB.transaction(st).objectStore(st).getAll();q.onsuccess=()=>r(q.result||[]);q.onerror=()=>r([])});
-const offPut=(st,k,v)=>new Promise(r=>{if(!offDB)return r();const tx=offDB.transaction(st,"readwrite");const os=tx.objectStore(st);k!==null?os.put(v,k):os.put(v);tx.oncomplete=()=>r();tx.onerror=()=>r()});
-const offDel=(st,k)=>new Promise(r=>{if(!offDB)return r();const tx=offDB.transaction(st,"readwrite");tx.objectStore(st).delete(k);tx.oncomplete=()=>r();tx.onerror=()=>r()});
-const offClear=st=>new Promise(r=>{if(!offDB)return r();const tx=offDB.transaction(st,"readwrite");tx.objectStore(st).clear();tx.oncomplete=()=>r();tx.onerror=()=>r()});
+async function ensureOffDB(){return offDB?offDB:await openOffDB()}
+async function idbRun(st,mode,fn,fallback){
+  for(let attempt=0;attempt<2;attempt++){
+    const db=await ensureOffDB();
+    if(!db)return fallback;
+    try{
+      return await new Promise((res,rej)=>{
+        const tx=db.transaction(st,mode),os=tx.objectStore(st);
+        const req=fn(os);
+        if(req){req.onsuccess=()=>res(req.result);req.onerror=()=>rej(req.error)}
+        else{tx.oncomplete=()=>res(true);tx.onerror=()=>rej(tx.error);tx.onabort=()=>rej(tx.error)}
+      });
+    }catch(e){
+      offDB=null;
+      if(attempt===0)continue;
+      return fallback;
+    }
+  }
+  return fallback;
+}
+const offGet=(st,k)=>idbRun(st,"readonly",os=>os.get(k),null);
+const offGetAll=st=>idbRun(st,"readonly",os=>os.getAll(),[]);
+const offPut=(st,k,v)=>idbRun(st,"readwrite",os=>{k!==null?os.put(v,k):os.put(v);return null},false);
+const offDel=(st,k)=>idbRun(st,"readwrite",os=>{os.delete(k);return null},false);
+const offClear=st=>idbRun(st,"readwrite",os=>{os.clear();return null},false);
 
 async function refreshOffMap(){const list=await offGetAll("sessions");offMap=new Map();list.forEach(x=>offMap.set(x.id,x))}
 function getUsedOffBytes(){let sum=0;offMap.forEach(x=>sum+=(x.total_bytes||0));return sum}
